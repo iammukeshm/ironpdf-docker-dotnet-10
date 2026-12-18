@@ -1,0 +1,42 @@
+# Two ways to render, side by side.
+#   invoice-api        : Chrome runs inside the API container (Dockerfile).
+#   invoice-api-remote : a small chiseled API; Chrome runs in the IronPdfEngine container.
+# Put your key in a .env file next to this file: IRONPDF_LICENSE_KEY=...
+
+services:
+  invoice-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      IronPdf__LicenseKey: ${IRONPDF_LICENSE_KEY}
+
+  invoice-api-remote:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.remote-engine
+    ports:
+      - "8081:8080"
+    environment:
+      IronPdf__LicenseKey: ${IRONPDF_LICENSE_KEY}
+      IronPdf__EngineHost: ironpdfengine
+      IronPdf__EnginePort: "33350"
+    # ConnectToIronPdfHost runs at startup, so the API has to wait until the engine
+    # is listening, not only until its container has started.
+    depends_on:
+      ironpdfengine:
+        condition: service_healthy
+
+  ironpdfengine:
+    # The tag must match the IronPdf.Slim version in the csproj exactly.
+    image: ironsoftwareofficial/ironpdfengine:2026.12.1
+    environment:
+      IRONPDF_ENGINE_LICENSE_KEY: ${IRONPDF_LICENSE_KEY}
+    healthcheck:
+      # The image has bash but no curl or nc, so check the gRPC port with /dev/tcp.
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/33350"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

@@ -1,0 +1,17 @@
+# The API without Chrome. Rendering happens in the IronPdfEngine container (see compose.yaml).
+# No apt packages are needed, so a chiseled image (no shell, no package manager) works.
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY global.json .
+COPY InvoicePdf.Api/InvoicePdf.Api.csproj InvoicePdf.Api/
+RUN dotnet restore InvoicePdf.Api/InvoicePdf.Api.csproj -p:IronPdfPackage=IronPdf.Slim
+COPY InvoicePdf.Api/ InvoicePdf.Api/
+RUN dotnet publish InvoicePdf.Api/InvoicePdf.Api.csproj -c Release -p:IronPdfPackage=IronPdf.Slim -o /app/publish
+
+# -extra adds ICU and tzdata. The plain chiseled image runs in invariant globalization mode,
+# and the invoice formats money with the en-US culture.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENTRYPOINT ["dotnet", "InvoicePdf.Api.dll"]

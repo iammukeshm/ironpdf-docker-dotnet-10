@@ -1,0 +1,14 @@
+# Experiment: the stock .NET 10 image with no extra packages. Expected to fail.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY InvoicePdf.Api/InvoicePdf.Api.csproj InvoicePdf.Api/
+COPY global.json .
+RUN dotnet restore InvoicePdf.Api/InvoicePdf.Api.csproj
+COPY InvoicePdf.Api/ InvoicePdf.Api/
+RUN dotnet publish InvoicePdf.Api/InvoicePdf.Api.csproj -c Release -r linux-x64 --self-contained false -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+USER $APP_UID
+ENTRYPOINT ["dotnet", "InvoicePdf.Api.dll"]

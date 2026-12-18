@@ -1,0 +1,18 @@
+# Experiment: IronPDF's Linux Chrome build on Alpine (musl libc). Expected to fail.
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY global.json .
+COPY InvoicePdf.Api/InvoicePdf.Api.csproj InvoicePdf.Api/
+RUN dotnet restore InvoicePdf.Api/InvoicePdf.Api.csproj
+COPY InvoicePdf.Api/ InvoicePdf.Api/
+RUN dotnet publish InvoicePdf.Api/InvoicePdf.Api.csproj -c Release -r linux-x64 --self-contained false -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS final
+RUN apk add --no-cache icu-libs nss gtk+3.0 alsa-lib cups-libs libdrm mesa-gbm libxkbcommon font-liberation
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
+WORKDIR /app
+COPY --from=build /app/publish .
+RUN chmod 755 /app/IronCefSubprocess
+USER $APP_UID
+ENTRYPOINT ["dotnet", "InvoicePdf.Api.dll"]

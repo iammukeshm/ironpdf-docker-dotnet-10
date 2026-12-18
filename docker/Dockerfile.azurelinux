@@ -1,0 +1,26 @@
+# IronPDF on .NET 10, Azure Linux 3.0, running as non-root.
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY global.json .
+COPY InvoicePdf.Api/InvoicePdf.Api.csproj InvoicePdf.Api/
+RUN dotnet restore InvoicePdf.Api/InvoicePdf.Api.csproj
+COPY InvoicePdf.Api/ InvoicePdf.Api/
+RUN dotnet publish InvoicePdf.Api/InvoicePdf.Api.csproj -c Release -r linux-x64 --self-contained false -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-azurelinux3.0 AS final
+
+# Same Chrome dependencies, Azure Linux package names. Liberation fonts are not in the
+# Azure Linux repos, so DejaVu stands in for them.
+RUN tdnf install -y \
+       alsa-lib atk at-spi2-atk cairo cups-libs dbus-libs libdrm expat fontconfig mesa-libgbm \
+       glib2 gtk3 nspr nss pango libX11 libxcb libXcomposite libXdamage libXext libXfixes \
+       libxkbcommon libXrandr dejavu-sans-fonts \
+    && tdnf clean all
+
+WORKDIR /app
+COPY --from=build /app/publish .
+RUN chmod 755 /app/IronCefSubprocess
+
+USER $APP_UID
+ENTRYPOINT ["dotnet", "InvoicePdf.Api.dll"]
